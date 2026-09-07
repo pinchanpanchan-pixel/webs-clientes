@@ -9,23 +9,32 @@ App web (PWA) personal para contar calorías y macros mediante foto (IA) o códi
 - **Calculadora**: calcula tu metabolismo basal (BMR) y tus calorías de mantenimiento (TDEE) con la fórmula de Mifflin-St Jeor, tu objetivo calórico según tu meta (perder/mantener/ganar) y el reparto de macros. Puedes guardarlo como tu objetivo, que se aplica automáticamente en Hoy y Agua.
 - **Ajustes**: clave de IA (Gemini), exportar/importar copia de seguridad y borrar datos.
 
+## Activarla en GitHub Pages (ya está lista, solo faltan 2 clics)
+
+Esta carpeta vive en `docs/` precisamente para poder activar GitHub Pages sin tocar nada más:
+
+1. Entra en el repo en GitHub → **Settings** → **Pages** (menú de la izquierda).
+2. En "Build and deployment" → **Source**: elige **Deploy from a branch**.
+3. **Branch**: selecciona `claude/calorie-counter-ai-app-dvgz76` (o la rama donde esté esta carpeta) y como carpeta **/docs**. Guarda.
+4. Espera 1-2 minutos. GitHub te dará una URL del tipo `https://<tu-usuario>.github.io/webs-clientes/`.
+5. Abre esa URL en Safari en tu iPhone → toca **Compartir** → **Añadir a pantalla de inicio**. Ya tienes el icono de la app en tu iPhone.
+
 ## Cómo probarla en local
 
 No hace falta instalar nada ni compilar. Solo sirve la carpeta con un servidor estático (los módulos JS no funcionan abriendo el `index.html` directamente con `file://`):
 
 ```bash
-cd calorie-tracker
+cd docs
 python3 -m http.server 8080
 # abre http://localhost:8080 en el navegador
 ```
 
-## Cómo desplegarla (gratis)
+## Otras formas de desplegarla (gratis)
 
-Es un sitio 100% estático. Puedes subir la carpeta `calorie-tracker/` tal cual a:
+Es un sitio 100% estático. Además de GitHub Pages, puedes subir la carpeta `docs/` tal cual a:
 
 - **Netlify** (arrastrar la carpeta en app.netlify.com/drop) o conectando este repo.
-- **Vercel** (`vercel deploy` con el directorio raíz apuntando a `calorie-tracker/`).
-- **GitHub Pages** (activar Pages en el repo, sirviendo desde `calorie-tracker/`).
+- **Vercel** (`vercel deploy` con el directorio raíz apuntando a `docs/`).
 
 Para que la app pida usarse en modo cámara y se pueda "instalar" en el móvil (icono en pantalla de inicio, funciona a pantalla completa), necesita servirse por **HTTPS** — todas las opciones anteriores lo hacen automáticamente.
 
