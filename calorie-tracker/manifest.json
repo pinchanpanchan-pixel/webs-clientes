@@ -1,0 +1,16 @@
+{
+  "name": "NutriTrack",
+  "short_name": "NutriTrack",
+  "description": "Cuenta tus calorías por foto o código de barras, controla el agua y calcula tus necesidades calóricas.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7f8",
+  "theme_color": "#0f766e",
+  "lang": "es",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

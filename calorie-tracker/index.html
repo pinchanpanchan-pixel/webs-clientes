@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NutriTrack</title>
+<meta name="description" content="Cuenta tus calorías por foto o código de barras, controla tu agua y calcula tus necesidades calóricas." />
+<meta name="theme-color" content="#0f766e" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<div id="toast" class="toast" hidden></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="brand">🥗 NutriTrack</span>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ===================== PÁGINA: HOY ===================== -->
+  <section id="page-hoy" class="page" data-page="hoy">
+    <div class="day-nav card">
+      <button class="icon-btn" id="prevDayBtn" aria-label="Día anterior">‹</button>
+      <div class="day-nav-label">
+        <strong id="dayLabel">Hoy</strong>
+        <span id="dayDate" class="muted small"></span>
+      </div>
+      <button class="icon-btn" id="nextDayBtn" aria-label="Día siguiente">›</button>
+    </div>
+
+    <div class="card summary-card">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 120 120" class="ring">
+          <circle cx="60" cy="60" r="52" class="ring-track"/>
+          <circle cx="60" cy="60" r="52" class="ring-progress" id="calRing" stroke="url(#calGradient)"/>
+          <defs>
+            <linearGradient id="calGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#14b8a6"/>
+              <stop offset="100%" stop-color="#0d9488"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="ring-center">
+          <span id="calConsumed" class="ring-num">0</span>
+          <span class="ring-label">de <span id="calGoal">2000</span> kcal</span>
+        </div>
+      </div>
+      <div class="macro-bars">
+        <div class="macro-row">
+          <div class="macro-head"><span class="dot dot-protein"></span>Proteína <span id="proteinTxt" class="muted small"></span></div>
+          <div class="bar"><div id="proteinBar" class="bar-fill fill-protein"></div></div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-head"><span class="dot dot-carbs"></span>Carbos <span id="carbsTxt" class="muted small"></span></div>
+          <div class="bar"><div id="carbsBar" class="bar-fill fill-carbs"></div></div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-head"><span class="dot dot-fat"></span>Grasas <span id="fatTxt" class="muted small"></span></div>
+          <div class="bar"><div id="fatBar" class="bar-fill fill-fat"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="add-grid">
+      <button class="add-btn" id="btnAddPhoto">
+        <span class="add-icon">📷</span>Foto con IA
+      </button>
+      <button class="add-btn" id="btnAddBarcode">
+        <span class="add-icon">📦</span>Código de barras
+      </button>
+      <button class="add-btn" id="btnAddSearch">
+        <span class="add-icon">🔎</span>Buscar alimento
+      </button>
+      <button class="add-btn" id="btnAddManual">
+        <span class="add-icon">✏️</span>Manual
+      </button>
+    </div>
+
+    <h3 class="section-title">Comidas de hoy</h3>
+    <ul id="mealList" class="entry-list"></ul>
+    <p id="mealEmpty" class="empty-hint">Todavía no has añadido ninguna comida. ¡Usa uno de los botones de arriba!</p>
+  </section>
+
+  <!-- ===================== PÁGINA: AGUA ===================== -->
+  <section id="page-agua" class="page" data-page="agua" hidden>
+    <div class="card summary-card">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 120 120" class="ring">
+          <circle cx="60" cy="60" r="52" class="ring-track"/>
+          <circle cx="60" cy="60" r="52" class="ring-progress" id="waterRing" stroke="url(#waterGradient)"/>
+          <defs>
+            <linearGradient id="waterGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8"/>
+              <stop offset="100%" stop-color="#0284c7"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="ring-center">
+          <span id="waterConsumed" class="ring-num">0</span>
+          <span class="ring-label">de <span id="waterGoal">2000</span> ml</span>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="section-title">Añadir agua</h3>
+    <div id="waterQuickGrid" class="water-grid"></div>
+    <div class="water-custom-row">
+      <input id="waterCustomInput" type="number" inputmode="numeric" min="1" placeholder="ml personalizados" />
+      <button id="waterCustomAddBtn" class="btn-primary">+ Añadir</button>
+    </div>
+    <button id="waterEditPresetsBtn" class="link-btn">Editar cantidades rápidas</button>
+
+    <h3 class="section-title">Registro de hoy</h3>
+    <ul id="waterList" class="entry-list"></ul>
+    <p id="waterEmpty" class="empty-hint">Todavía no has bebido agua hoy. ¡Empieza ahora!</p>
+  </section>
+
+  <!-- ===================== PÁGINA: CALCULADORA ===================== -->
+  <section id="page-calc" class="page" data-page="calc" hidden>
+    <div class="card">
+      <h3 class="section-title" style="margin-top:0">Tus datos</h3>
+      <div class="form-grid">
+        <label class="field">
+          <span>Sexo</span>
+          <div class="segmented" id="sexSeg">
+            <button type="button" data-value="female" class="seg-btn">Mujer</button>
+            <button type="button" data-value="male" class="seg-btn">Hombre</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>Edad (años)</span>
+          <input type="number" id="calcAge" min="10" max="100" />
+        </label>
+        <label class="field">
+          <span>Altura (cm)</span>
+          <input type="number" id="calcHeight" min="100" max="250" />
+        </label>
+        <label class="field">
+          <span>Peso (kg)</span>
+          <input type="number" id="calcWeight" min="30" max="300" step="0.1" />
+        </label>
+        <label class="field">
+          <span>Nivel de actividad</span>
+          <select id="calcActivity">
+            <option value="sedentary">Sedentario (poco o nada de ejercicio)</option>
+            <option value="light">Ligero (1-3 días/semana)</option>
+            <option value="moderate">Moderado (3-5 días/semana)</option>
+            <option value="active">Activo (6-7 días/semana)</option>
+            <option value="very_active">Muy activo (trabajo físico o 2x/día)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Objetivo</span>
+          <select id="calcGoal">
+            <option value="lose">Perder grasa</option>
+            <option value="maintain">Mantener peso</option>
+            <option value="gain">Ganar músculo/peso</option>
+          </select>
+        </label>
+        <label class="field" id="intensityField">
+          <span>Ritmo</span>
+          <select id="calcIntensity">
+            <option value="mild">Suave (~10%)</option>
+            <option value="moderate">Moderado (~20%)</option>
+            <option value="aggressive">Agresivo (~25%)</option>
+          </select>
+        </label>
+      </div>
+      <button id="calcSubmitBtn" class="btn-primary btn-block">Calcular</button>
+    </div>
+
+    <div class="card" id="calcResult" hidden>
+      <h3 class="section-title" style="margin-top:0">Resultado</h3>
+      <div class="result-grid">
+        <div class="result-item">
+          <span class="result-num" id="resBmr">-</span>
+          <span class="result-label">Metabolismo basal (BMR)</span>
+        </div>
+        <div class="result-item">
+          <span class="result-num" id="resTdee">-</span>
+          <span class="result-label">Mantenimiento (TDEE)</span>
+        </div>
+        <div class="result-item highlight">
+          <span class="result-num" id="resGoal">-</span>
+          <span class="result-label">Tu objetivo diario</span>
+        </div>
+      </div>
+      <div class="macro-split">
+        <div class="macro-split-item"><span class="dot dot-protein"></span>Proteína <strong id="resProtein">-</strong></div>
+        <div class="macro-split-item"><span class="dot dot-carbs"></span>Carbohidratos <strong id="resCarbs">-</strong></div>
+        <div class="macro-split-item"><span class="dot dot-fat"></span>Grasas <strong id="resFat">-</strong></div>
+      </div>
+      <div class="result-item" style="margin-top:12px">
+        <span class="result-num" id="resWater">-</span>
+        <span class="result-label">Agua recomendada</span>
+      </div>
+      <button id="calcSaveBtn" class="btn-primary btn-block" style="margin-top:16px">Guardar como mi objetivo</button>
+      <p class="muted small" style="margin-top:8px">Fórmula de Mifflin-St Jeor. Es una estimación: ajusta según tu progreso real.</p>
+    </div>
+  </section>
+
+  <!-- ===================== PÁGINA: AJUSTES ===================== -->
+  <section id="page-ajustes" class="page" data-page="ajustes" hidden>
+    <div class="card">
+      <h3 class="section-title" style="margin-top:0">🤖 Reconocimiento de fotos con IA</h3>
+      <p class="muted small">Necesitas una clave gratuita de Google Gemini para que la app pueda analizar tus fotos de comida. El código de barras funciona siempre, sin clave.</p>
+      <label class="field">
+        <span>Clave de API de Gemini</span>
+        <input type="password" id="geminiKeyInput" placeholder="Pega aquí tu clave (empieza por AIza...)" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Modelo (avanzado, normalmente no hace falta tocarlo)</span>
+        <input type="text" id="geminiModelInput" placeholder="gemini-2.5-flash" />
+      </label>
+      <div class="btn-row">
+        <button id="saveGeminiBtn" class="btn-primary">Guardar clave</button>
+        <button id="testGeminiBtn" class="btn-secondary">Probar clave</button>
+      </div>
+      <p class="muted small" style="margin-top:10px">
+        ¿No tienes clave? Consíguela gratis en
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>
+        con tu cuenta de Google, copia la clave y pégala aquí. La capa gratuita es suficiente para uso personal.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3 class="section-title" style="margin-top:0">👤 Mi perfil</h3>
+      <p class="muted small">Estos datos alimentan la Calculadora. También puedes editarlos desde ahí.</p>
+      <button id="goToCalcBtn" class="btn-secondary btn-block">Ir a la calculadora</button>
+    </div>
+
+    <div class="card">
+      <h3 class="section-title" style="margin-top:0">💾 Tus datos</h3>
+      <p class="muted small">Todo se guarda en este dispositivo/navegador. Haz copias de seguridad de vez en cuando para no perder nada.</p>
+      <div class="btn-row">
+        <button id="exportBtn" class="btn-secondary">Exportar copia</button>
+        <label class="btn-secondary file-btn">
+          Importar copia
+          <input type="file" id="importInput" accept="application/json" hidden />
+        </label>
+      </div>
+      <button id="clearAllBtn" class="btn-danger btn-block" style="margin-top:10px">Borrar todos los datos</button>
+    </div>
+
+    <p class="muted small center">NutriTrack · hecho para ti</p>
+  </section>
+
+</main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-nav="hoy"><span>🍽️</span>Hoy</button>
+  <button class="nav-btn" data-nav="agua"><span>💧</span>Agua</button>
+  <button class="nav-btn" data-nav="calc"><span>🧮</span>Calculadora</button>
+  <button class="nav-btn" data-nav="ajustes"><span>⚙️</span>Ajustes</button>
+</nav>
+
+<!-- ===================== MODAL GENÉRICO ===================== -->
+<div id="modalOverlay" class="modal-overlay" hidden>
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 id="modalTitle">Título</h3>
+      <button id="modalCloseBtn" class="icon-btn" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
+</div>
+
+<input id="photoFileInput" type="file" accept="image/*" capture="environment" hidden />
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
