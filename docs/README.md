@@ -2,12 +2,18 @@
 
 App web (PWA) personal para contar calorías y macros mediante foto (IA) o código de barras, controlar el agua que bebes y calcular tus necesidades calóricas diarias. Todo se guarda en tu propio navegador, sin backend ni cuentas.
 
+Diseño inspirado en Cal AI: tarjetas blancas flotantes, anillos de progreso animados, nav inferior en píldora + botón flotante negro para añadir, y confeti al cumplir tus objetivos.
+
+## Primer uso
+
+La primera vez que se abre (o tras borrar los datos) aparece un asistente a pantalla completa que pregunta sexo, edad, altura, peso, actividad y objetivo, calcula tu meta con la fórmula de Mifflin-St Jeor y la guarda automáticamente. Se puede volver a abrir en cualquier momento desde **Ajustes → Editar mi perfil**.
+
 ## Páginas
 
-- **Hoy**: diario de comidas del día (navegable hacia atrás/adelante). Añade comidas por foto con IA, código de barras, búsqueda por nombre o manualmente. Muestra un anillo de calorías consumidas vs. tu objetivo y barras de proteína, carbohidratos y grasas.
+- **Hoy**: selector de la semana con mini-anillos de progreso por día, tarjeta grande de calorías y anillos de proteína/carbohidratos/grasas, y el listado de comidas del día. Para añadir, usa el botón negro **+** flotante: ahí eliges entre **Foto** (con un selector para alternar entre hacer una foto con IA o escanear un código de barras, como en Cal AI), **Manual** (con búsqueda por nombre integrada vía Open Food Facts) o **Recurrentes**.
+- **Recurrentes**: comidas que repites a menudo (tu café, tu batido de siempre...). Se crean con una sola foto (la IA calcula sus macros una vez), les pones nombre e icono, y a partir de ahí se añaden con un solo toque, sin repetir la foto. Se gestionan (y se borran) desde Ajustes.
 - **Agua**: botones rápidos personalizables (en ml) + cantidad a medida, con registro de horas y anillo de progreso hacia tu objetivo diario.
-- **Calculadora**: calcula tu metabolismo basal (BMR) y tus calorías de mantenimiento (TDEE) con la fórmula de Mifflin-St Jeor, tu objetivo calórico según tu meta (perder/mantener/ganar) y el reparto de macros. Puedes guardarlo como tu objetivo, que se aplica automáticamente en Hoy y Agua.
-- **Ajustes**: clave de IA (Gemini), exportar/importar copia de seguridad y borrar datos.
+- **Ajustes**: clave de IA (Gemini), editar tu perfil/objetivo, gestionar tus recurrentes, exportar/importar copia de seguridad y borrar datos.
 
 ## Activarla en GitHub Pages (ya está lista, solo faltan 2 clics)
 

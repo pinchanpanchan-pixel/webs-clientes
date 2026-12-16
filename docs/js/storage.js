@@ -5,6 +5,7 @@ const KEYS = {
   PROFILE: 'nt_profile_v1',
   SETTINGS: 'nt_settings_v1',
   LOGS: 'nt_logs_v1',
+  RECURRENTS: 'nt_recurrents_v1',
 };
 
 function readJSON(key, fallback) {
@@ -28,6 +29,7 @@ function writeJSON(key, value) {
 
 function defaultProfile() {
   return {
+    onboarded: false,
     sex: 'female',
     age: null,
     heightCm: null,
@@ -125,24 +127,48 @@ export const Storage = {
     return day;
   },
 
+  // ----- Comidas recurrentes (plantillas creadas a partir de una foto) -----
+
+  getRecurrents() {
+    return readJSON(KEYS.RECURRENTS, []);
+  },
+  saveRecurrents(list) {
+    writeJSON(KEYS.RECURRENTS, list);
+  },
+  addRecurrent(template) {
+    const list = this.getRecurrents();
+    const entry = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...template };
+    list.unshift(entry);
+    this.saveRecurrents(list);
+    return entry;
+  },
+  removeRecurrent(id) {
+    const list = this.getRecurrents().filter((r) => r.id !== id);
+    this.saveRecurrents(list);
+    return list;
+  },
+
   exportAll() {
     return {
       exportedAt: new Date().toISOString(),
       app: 'NutriTrack',
-      version: 1,
+      version: 2,
       profile: this.getProfile(),
       settings: { ...this.getSettings(), geminiApiKey: this.getSettings().geminiApiKey ? '(guardada, no incluida por seguridad)' : '' },
       logs: this.getAllLogs(),
+      recurrents: this.getRecurrents(),
     };
   },
   importAll(data) {
     if (!data || typeof data !== 'object') throw new Error('Archivo inválido');
     if (data.profile) writeJSON(KEYS.PROFILE, { ...defaultProfile(), ...data.profile });
     if (data.logs) writeJSON(KEYS.LOGS, data.logs);
+    if (data.recurrents) writeJSON(KEYS.RECURRENTS, data.recurrents);
   },
   clearAll() {
     localStorage.removeItem(KEYS.PROFILE);
     localStorage.removeItem(KEYS.LOGS);
+    localStorage.removeItem(KEYS.RECURRENTS);
     // La clave de API y ajustes se conservan a propósito para no tener que volver a pegarla.
   },
 };

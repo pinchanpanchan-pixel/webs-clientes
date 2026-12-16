@@ -86,3 +86,83 @@ export function addDays(dateStr, delta) {
 export function round1(n) {
   return Math.round(n * 10) / 10;
 }
+
+// ----------------- Animación de números (cuentan hacia arriba) -----------------
+
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+export function animateNumber(el, to, { duration = 700, decimals = 0, suffix = '' } = {}) {
+  const from = Number(el.dataset.animVal || 0);
+  const target = Number(to) || 0;
+  if (Math.abs(target - from) < 0.5 && decimals === 0) {
+    el.textContent = Math.round(target) + suffix;
+    el.dataset.animVal = target;
+    return;
+  }
+  const start = performance.now();
+  cancelAnimationFrame(Number(el.dataset.animFrame || 0));
+  function tick(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = easeOutCubic(t);
+    const value = from + (target - from) * eased;
+    el.textContent = (decimals ? value.toFixed(decimals) : Math.round(value)) + suffix;
+    if (t < 1) {
+      el.dataset.animFrame = requestAnimationFrame(tick);
+    } else {
+      el.dataset.animVal = target;
+    }
+  }
+  el.dataset.animFrame = requestAnimationFrame(tick);
+}
+
+// ----------------- Confeti al cumplir un objetivo -----------------
+
+const CONFETTI_COLORS = ['#ff6b4a', '#ffb703', '#2ec4b6', '#5b8def', '#ef476f'];
+
+export function fireConfetti(originEl) {
+  const rect = originEl?.getBoundingClientRect?.();
+  const originX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+  const originY = rect ? rect.top + rect.height / 2 : window.innerHeight / 3;
+  const layer = document.createElement('div');
+  layer.className = 'confetti-layer';
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'confetti-piece';
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const dist = 90 + Math.random() * 120;
+    p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    p.style.setProperty('--dy', `${Math.sin(angle) * dist - 60}px`);
+    p.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+    p.style.left = `${originX}px`;
+    p.style.top = `${originY}px`;
+    p.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    layer.appendChild(p);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 1100);
+}
+
+// ----------------- Semana (para el selector de días) -----------------
+
+export const WEEKDAY_LETTERS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
+export function getWeekDates(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const dow = dt.getDay();
+  const dates = [];
+  for (let i = -dow; i < 7 - dow; i++) {
+    dates.push(addDays(dateStr, i));
+  }
+  return dates;
+}
+
+export function isFutureDate(dateStr) {
+  return dateStr > todayStrLocal();
+}
+
+function todayStrLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

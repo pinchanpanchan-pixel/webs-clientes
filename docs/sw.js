@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nutritrack-v1';
+const CACHE_NAME = 'nutritrack-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,8 @@ const APP_SHELL = [
   './js/calculator.js',
   './js/api.js',
   './js/ui.js',
+  './js/icons.js',
+  './js/onboarding.js',
   './manifest.json',
   './icons/icon.svg',
 ];

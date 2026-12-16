@@ -1,15 +1,55 @@
 import { Storage } from './storage.js';
-import { runCalculator } from './calculator.js';
 import { lookupBarcode, searchFoods, BarcodeScanner, analyzeFoodPhoto, testGeminiKey, fileToBase64 } from './api.js';
+import { icon } from './icons.js';
+import { startOnboarding } from './onboarding.js';
 import {
   showToast, setRingProgress, openModal, closeModal, initModal,
   formatDayLabel, formatDayDate, formatTime, addDays, round1,
+  animateNumber, fireConfetti, getWeekDates, WEEKDAY_LETTERS, isFutureDate,
 } from './ui.js';
 
 const state = {
   currentDate: Storage.todayStr(),
+  weekAnchor: Storage.todayStr(),
   scanner: null,
+  pendingRecurrentCreation: false,
 };
+
+const MINI_CIRC = 2 * Math.PI * 16;
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str ?? '';
+  return d.innerHTML;
+}
+
+function computeTotals(meals) {
+  return meals.reduce((acc, m) => {
+    acc.calories += m.calories || 0;
+    acc.protein += m.protein || 0;
+    acc.carbs += m.carbs || 0;
+    acc.fat += m.fat || 0;
+    return acc;
+  }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
+}
+
+function maybeCelebrate(before, after, goal, anchorId) {
+  if (goal > 0 && before < goal && after >= goal) {
+    fireConfetti(document.getElementById(anchorId));
+  }
+}
+
+// ----------------------------- Iconos estáticos -----------------------------
+
+function wireStaticIcons() {
+  document.querySelector('.nav-btn[data-nav="hoy"] .nav-icon').innerHTML = icon('home', { size: 19 });
+  document.querySelector('.nav-btn[data-nav="agua"] .nav-icon').innerHTML = icon('water', { size: 19 });
+  document.querySelector('.nav-btn[data-nav="ajustes"] .nav-icon').innerHTML = icon('gear', { size: 19 });
+  document.getElementById('fabAddBtn').innerHTML = icon('plus', { size: 26 });
+  document.getElementById('modalCloseBtn').innerHTML = icon('close', { size: 18 });
+  document.getElementById('weekPrevBtn').innerHTML = icon('chevronLeft', { size: 16 });
+  document.getElementById('weekNextBtn').innerHTML = icon('chevronRight', { size: 16 });
+}
 
 // ----------------------------- Navegación -----------------------------
 
@@ -18,7 +58,6 @@ function switchPage(name) {
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.nav === name));
   if (name === 'hoy') renderHoy();
   if (name === 'agua') renderAgua();
-  if (name === 'calc') fillCalculatorFromProfile();
   if (name === 'ajustes') fillSettings();
   window.scrollTo({ top: 0 });
 }
@@ -27,61 +66,168 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchPage(btn.dataset.nav));
 });
 
+// ----------------------------- Racha -----------------------------
+
+function computeStreak() {
+  const logs = Storage.getAllLogs();
+  let cursor = Storage.todayStr();
+  if (!(logs[cursor] && logs[cursor].meals.length > 0)) cursor = addDays(cursor, -1);
+  let count = 0;
+  while (logs[cursor] && logs[cursor].meals.length > 0) {
+    count++;
+    cursor = addDays(cursor, -1);
+  }
+  return count;
+}
+
+function updateStreakPill() {
+  const streak = computeStreak();
+  const pill = document.getElementById('streakPill');
+  if (streak > 0) {
+    pill.hidden = false;
+    pill.innerHTML = `${icon('flame', { size: 14 })}<span>${streak}</span>`;
+  } else {
+    pill.hidden = true;
+  }
+}
+
+// ----------------------------- Selector de semana -----------------------------
+
+function renderWeekStrip() {
+  const dates = getWeekDates(state.weekAnchor);
+  const todayS = Storage.todayStr();
+  const profile = Storage.getProfile();
+  const logs = Storage.getAllLogs();
+  document.getElementById('weekNextBtn').disabled = dates.includes(todayS);
+
+  const el = document.getElementById('weekStrip');
+  el.innerHTML = dates.map((d, i) => {
+    const day = logs[d] || { meals: [] };
+    const cals = computeTotals(day.meals).calories;
+    const ratio = profile.calorieGoal ? Math.min(1, cals / profile.calorieGoal) : 0;
+    const offset = MINI_CIRC * (1 - ratio);
+    const future = isFutureDate(d);
+    const cls = ['day-cell', d === state.currentDate ? 'selected' : '', d === todayS ? 'is-today' : '', future ? 'future' : ''].filter(Boolean).join(' ');
+    return `
+      <button type="button" class="${cls}" data-date="${d}">
+        <span class="day-letter">${WEEKDAY_LETTERS[i]}</span>
+        <div class="ring-mini">
+          <svg viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="16" class="ring-track"/>
+            <circle cx="20" cy="20" r="16" class="ring-progress" style="stroke-dasharray:${MINI_CIRC};stroke-dashoffset:${offset}"/>
+          </svg>
+          <span>${Number(d.slice(-2))}</span>
+        </div>
+      </button>`;
+  }).join('');
+
+  el.querySelectorAll('.day-cell:not(.future)').forEach((btn) => {
+    btn.addEventListener('click', () => { state.currentDate = btn.dataset.date; renderHoy(); });
+  });
+}
+
+document.getElementById('weekPrevBtn').addEventListener('click', () => {
+  state.weekAnchor = addDays(state.weekAnchor, -7);
+  renderWeekStrip();
+});
+document.getElementById('weekNextBtn').addEventListener('click', () => {
+  if (getWeekDates(state.weekAnchor).includes(Storage.todayStr())) return;
+  state.weekAnchor = addDays(state.weekAnchor, 7);
+  renderWeekStrip();
+});
+
 // ----------------------------- Página Hoy -----------------------------
 
-const ICONS = { photo: '📷', barcode: '📦', search: '🔎', manual: '✏️' };
+const SOURCE_ICONS = { photo: 'camera', barcode: 'barcode', manual: 'pencil', search: 'search' };
 
 function renderHoy() {
+  state.weekAnchor = state.currentDate;
+  renderWeekStrip();
+  updateStreakPill();
+
   const day = Storage.getDay(state.currentDate);
   const profile = Storage.getProfile();
 
   document.getElementById('dayLabel').textContent = formatDayLabel(state.currentDate);
   document.getElementById('dayDate').textContent = formatDayDate(state.currentDate);
-  document.getElementById('nextDayBtn').disabled = state.currentDate === Storage.todayStr();
-  document.getElementById('nextDayBtn').style.opacity = document.getElementById('nextDayBtn').disabled ? 0.35 : 1;
 
-  const totals = day.meals.reduce((acc, m) => {
-    acc.calories += m.calories || 0;
-    acc.protein += m.protein || 0;
-    acc.carbs += m.carbs || 0;
-    acc.fat += m.fat || 0;
-    return acc;
-  }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const totals = computeTotals(day.meals);
 
-  document.getElementById('calConsumed').textContent = Math.round(totals.calories);
+  animateNumber(document.getElementById('calConsumed'), totals.calories);
   document.getElementById('calGoal').textContent = profile.calorieGoal;
-  setRingProgress(document.getElementById('calRing'), totals.calories / (profile.calorieGoal || 1));
+  const remaining = profile.calorieGoal - totals.calories;
+  const subEl = document.getElementById('calRemainingTxt');
+  subEl.classList.toggle('over', remaining < 0);
+  subEl.textContent = remaining >= 0 ? `quedan ${Math.round(remaining)} kcal` : `${Math.round(-remaining)} kcal de más`;
+  const ratio = totals.calories / (profile.calorieGoal || 1);
+  const ring = document.getElementById('calRing');
+  setRingProgress(ring, ratio);
+  ring.classList.toggle('over-budget', ratio > 1);
+  document.getElementById('calRingIcon').innerHTML = icon('flame', { size: 22 });
 
-  setMacroBar('protein', totals.protein, profile.macroGoals.protein);
-  setMacroBar('carbs', totals.carbs, profile.macroGoals.carbs);
-  setMacroBar('fat', totals.fat, profile.macroGoals.fat);
+  renderMacroRow(totals, profile.macroGoals);
 
   const list = document.getElementById('mealList');
   const empty = document.getElementById('mealEmpty');
-  const meals = [...day.meals].sort((a, b) => new Date(a.time) - new Date(b.time));
+  const meals = [...day.meals].sort((a, b) => new Date(b.time) - new Date(a.time));
   list.innerHTML = '';
   empty.hidden = meals.length > 0;
   meals.forEach((m) => list.appendChild(buildMealItem(m)));
 }
 
-function setMacroBar(key, value, goal) {
-  const pct = goal > 0 ? Math.min(100, (value / goal) * 100) : 0;
-  document.getElementById(`${key}Bar`).style.width = `${pct}%`;
-  document.getElementById(`${key}Txt`).textContent = `${Math.round(value)} / ${Math.round(goal)} g`;
+function renderMacroRow(totals, goals) {
+  const defs = [
+    { key: 'protein', label: 'Proteína', iconName: 'drumstick', cls: 'm-protein ring-protein' },
+    { key: 'carbs', label: 'Carbos', iconName: 'wheat', cls: 'm-carbs ring-carbs' },
+    { key: 'fat', label: 'Grasas', iconName: 'droplet', cls: 'm-fat ring-fat' },
+  ];
+  const el = document.getElementById('macroRingRow');
+  el.innerHTML = defs.map((d) => {
+    const val = totals[d.key] || 0;
+    const goal = goals[d.key] || 1;
+    const ratio = Math.min(1, val / goal);
+    const offset = MINI_CIRC * (1 - ratio);
+    return `
+      <div class="macro-ring-card ${d.cls}">
+        <div class="ring-mini">
+          <svg viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="16" class="ring-track"/>
+            <circle cx="20" cy="20" r="16" class="ring-progress" style="stroke-dasharray:${MINI_CIRC};stroke-dashoffset:${offset}"/>
+          </svg>
+          ${icon(d.iconName, { size: 18 })}
+        </div>
+        <span class="macro-ring-value">${Math.round(val)} g</span>
+        <span class="macro-ring-goal">/ ${Math.round(goal)} g</span>
+        <span class="macro-ring-label">${d.label}</span>
+      </div>`;
+  }).join('');
 }
 
 function buildMealItem(meal) {
   const li = document.createElement('li');
   li.className = 'entry-item';
-  const gramsTxt = meal.grams ? `${Math.round(meal.grams)} g · ` : '';
+  let thumb;
+  if (meal.source === 'recurrent') {
+    thumb = `<div class="entry-thumb-icon src-recurrent">${escapeHtml(meal.emoji || '⭐')}</div>`;
+  } else {
+    const iconName = SOURCE_ICONS[meal.source] || 'star';
+    thumb = `<div class="entry-thumb-icon src-${meal.source}">${icon(iconName, { size: 19 })}</div>`;
+  }
   li.innerHTML = `
-    <div class="entry-icon">${ICONS[meal.source] || '🍴'}</div>
+    ${thumb}
     <div class="entry-main">
       <div class="entry-title">${escapeHtml(meal.name)}</div>
-      <div class="entry-sub">${gramsTxt}P ${Math.round(meal.protein)}g · C ${Math.round(meal.carbs)}g · G ${Math.round(meal.fat)}g · ${formatTime(meal.time)}</div>
+      <div class="entry-sub">
+        <span class="dot dot-protein"></span>${Math.round(meal.protein)}g
+        <span class="dot dot-carbs"></span>${Math.round(meal.carbs)}g
+        <span class="dot dot-fat"></span>${Math.round(meal.fat)}g
+        · ${formatTime(meal.time)}
+      </div>
     </div>
-    <div class="entry-cals">${Math.round(meal.calories)} kcal</div>
-    <button class="entry-del" aria-label="Eliminar">🗑️</button>
+    <div class="entry-right">
+      <div class="entry-cals">${icon('flame', { size: 13 })}${Math.round(meal.calories)}</div>
+      <button class="entry-del" aria-label="Eliminar">${icon('trash', { size: 15 })}</button>
+    </div>
   `;
   li.querySelector('.entry-del').addEventListener('click', () => {
     Storage.removeMeal(state.currentDate, meal.id);
@@ -90,37 +236,114 @@ function buildMealItem(meal) {
   return li;
 }
 
-function escapeHtml(str) {
-  const d = document.createElement('div');
-  d.textContent = str ?? '';
-  return d.innerHTML;
-}
-
-document.getElementById('prevDayBtn').addEventListener('click', () => {
-  state.currentDate = addDays(state.currentDate, -1);
-  renderHoy();
-});
-document.getElementById('nextDayBtn').addEventListener('click', () => {
-  if (state.currentDate === Storage.todayStr()) return;
-  state.currentDate = addDays(state.currentDate, 1);
-  renderHoy();
-});
-
 function addMealAndRefresh(meal) {
+  const isToday = state.currentDate === Storage.todayStr();
+  const before = computeTotals(Storage.getDay(state.currentDate).meals).calories;
   Storage.addMeal(state.currentDate, meal);
   closeModal();
   renderHoy();
   showToast('Comida añadida', 'success');
+  if (isToday) {
+    const profile = Storage.getProfile();
+    const after = computeTotals(Storage.getDay(state.currentDate).meals).calories;
+    maybeCelebrate(before, after, profile.calorieGoal, 'calHeroCard');
+  }
 }
 
-// ----- Confirmación de producto (código de barras / búsqueda) -----
+// ----------------------------- Selector de añadir (FAB) -----------------------------
+
+document.getElementById('fabAddBtn').addEventListener('click', openAddChooser);
+
+function openAddChooser() {
+  const body = document.createElement('div');
+  body.className = 'add-choice-grid';
+  body.innerHTML = `
+    <button type="button" class="add-choice c-photo" id="choicePhoto"><span class="icon-circle">${icon('camera', { size: 22 })}</span>Foto</button>
+    <button type="button" class="add-choice c-manual" id="choiceManual"><span class="icon-circle">${icon('pencil', { size: 22 })}</span>Manual</button>
+    <button type="button" class="add-choice c-recurrent" id="choiceRecurrent"><span class="icon-circle">${icon('bolt', { size: 22 })}</span>Recurrentes</button>
+  `;
+  openModal('Añadir comida', body);
+  body.querySelector('#choicePhoto').addEventListener('click', () => openPhotoCaptureModal());
+  body.querySelector('#choiceManual').addEventListener('click', openManualModal);
+  body.querySelector('#choiceRecurrent').addEventListener('click', openRecurrentsModal);
+}
+
+// ----- Foto / Código de barras (misma hoja con selector) -----
+
+async function stopScanner() {
+  if (state.scanner) {
+    await state.scanner.stop();
+    state.scanner = null;
+  }
+}
+
+function openPhotoCaptureModal() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <div class="segmented-pill" id="captureSeg">
+      <button type="button" data-mode="photo" class="active">${icon('camera', { size: 15 })} Foto</button>
+      <button type="button" data-mode="barcode">${icon('barcode', { size: 15 })} Código de barras</button>
+    </div>
+    <div id="captureBody"></div>
+  `;
+  openModal(state.pendingRecurrentCreation ? 'Crear recurrente' : 'Añadir por foto', body, { onClose: () => { stopScanner(); state.pendingRecurrentCreation = false; } });
+
+  const captureBody = body.querySelector('#captureBody');
+  function renderMode(mode) {
+    body.querySelectorAll('#captureSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    if (mode === 'photo') {
+      stopScanner();
+      captureBody.innerHTML = `
+        <div class="center-col">
+          <button type="button" id="takePhotoBtn" class="btn-primary">${icon('camera', { size: 18 })} Hacer foto</button>
+          <p class="muted small">Haz una foto nítida de tu plato y la IA calculará sus calorías.</p>
+        </div>`;
+      captureBody.querySelector('#takePhotoBtn').addEventListener('click', () => document.getElementById('photoFileInput').click());
+    } else {
+      captureBody.innerHTML = `<div id="qrReader"></div><p class="scan-hint">Apunta con la cámara al código de barras del producto.</p>`;
+      state.scanner = new BarcodeScanner('qrReader');
+      state.scanner.start(async (code) => {
+        await stopScanner();
+        await handleBarcodeDecoded(code);
+      }).catch((e) => {
+        showToast('No se pudo acceder a la cámara: ' + e.message, 'error');
+      });
+    }
+  }
+  body.querySelectorAll('#captureSeg button').forEach((b) => b.addEventListener('click', () => renderMode(b.dataset.mode)));
+  renderMode('photo');
+}
+
+async function handleBarcodeDecoded(code) {
+  const body = document.createElement('div');
+  body.innerHTML = `<div class="center-col"><div class="spinner"></div><p class="muted small">Buscando el producto…</p></div>`;
+  openModal('Código: ' + code, body);
+  try {
+    const product = await lookupBarcode(code);
+    if (!product) {
+      const notFound = document.createElement('div');
+      notFound.innerHTML = `
+        <p class="muted">No hemos encontrado este producto (${escapeHtml(code)}) en la base de datos.</p>
+        <button id="goManualBtn" class="btn-primary btn-block">Añadirlo manualmente</button>
+      `;
+      openModal('Producto no encontrado', notFound);
+      notFound.querySelector('#goManualBtn').addEventListener('click', () => openManualModal());
+      return;
+    }
+    product._source = 'barcode';
+    openModal('Confirmar producto', buildProductConfirmBody(product));
+  } catch (e) {
+    showToast(e.message, 'error');
+    closeModal();
+  }
+}
 
 function buildProductConfirmBody(product) {
   const wrap = document.createElement('div');
   const defaultGrams = 100;
   wrap.innerHTML = `
     <div style="display:flex; gap:12px; align-items:center;">
-      ${product.image ? `<img src="${product.image}" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--border)" />` : ''}
+      ${product.image ? `<img src="${product.image}" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--border)" />` : ''}
       <div>
         <div style="font-weight:800; font-size:15px;">${escapeHtml(product.name)}</div>
         <div class="muted small">${escapeHtml(product.brand || '')}</div>
@@ -175,83 +398,41 @@ function buildProductConfirmBody(product) {
   return wrap;
 }
 
-// ----- Botón: Código de barras -----
+// ----- Manual (con búsqueda integrada) -----
 
-document.getElementById('btnAddBarcode').addEventListener('click', async () => {
+function openManualModal() {
   const body = document.createElement('div');
   body.innerHTML = `
-    <div id="qrReader"></div>
-    <p class="scan-hint">Apunta con la cámara al código de barras del producto.</p>
-  `;
-  state.scanner = new BarcodeScanner('qrReader');
-  openModal('Escanear código de barras', body, { onClose: stopScanner });
-
-  try {
-    await state.scanner.start(async (code) => {
-      await stopScanner();
-      await handleBarcodeDecoded(code);
-    });
-  } catch (e) {
-    showToast('No se pudo acceder a la cámara: ' + e.message, 'error');
-    closeModal();
-  }
-});
-
-async function stopScanner() {
-  if (state.scanner) {
-    await state.scanner.stop();
-    state.scanner = null;
-  }
-}
-
-async function handleBarcodeDecoded(code) {
-  const body = document.createElement('div');
-  body.innerHTML = `<div class="center-col"><div class="spinner"></div><p class="muted small">Buscando el producto…</p></div>`;
-  openModal('Código: ' + code, body);
-  try {
-    const product = await lookupBarcode(code);
-    if (!product) {
-      const notFound = document.createElement('div');
-      notFound.innerHTML = `
-        <p class="muted">No hemos encontrado este producto (${escapeHtml(code)}) en la base de datos.</p>
-        <button id="goManualBtn" class="btn-primary btn-block">Añadirlo manualmente</button>
-      `;
-      openModal('Producto no encontrado', notFound);
-      notFound.querySelector('#goManualBtn').addEventListener('click', () => openManualModal());
-      return;
-    }
-    product._source = 'barcode';
-    openModal('Confirmar producto', buildProductConfirmBody(product));
-  } catch (e) {
-    showToast(e.message, 'error');
-    closeModal();
-  }
-}
-
-// ----- Botón: Buscar alimento -----
-
-document.getElementById('btnAddSearch').addEventListener('click', () => {
-  const body = document.createElement('div');
-  body.innerHTML = `
-    <div class="btn-row">
-      <input type="text" id="searchInput" placeholder="Ej: yogur natural, pechuga de pollo…" />
-      <button id="searchGoBtn" class="btn-primary">Buscar</button>
-    </div>
+    <label class="field"><span>Buscar alimento (opcional)</span><input type="text" id="searchInput" placeholder="Ej: yogur natural, pechuga de pollo…" /></label>
     <div id="searchResults"></div>
+    <div style="height:1px;background:var(--border);margin:2px 0"></div>
+    <p class="muted small" style="margin:0">O añade los valores a mano:</p>
+    <label class="field"><span>Nombre</span><input type="text" id="manName" placeholder="Ej: Ensalada de pollo" /></label>
+    <label class="field"><span>Gramos (opcional)</span><input type="number" id="manGrams" min="0" placeholder="Ej: 250" /></label>
+    <label class="field"><span>Calorías (kcal)</span><input type="number" id="manCal" min="0" /></label>
+    <label class="field"><span>Proteína (g)</span><input type="number" id="manProtein" min="0" /></label>
+    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="manCarbs" min="0" /></label>
+    <label class="field"><span>Grasas (g)</span><input type="number" id="manFat" min="0" /></label>
+    <button id="manSaveBtn" class="btn-primary btn-block">Añadir a mi diario</button>
   `;
-  openModal('Buscar alimento', body);
+  openModal('Manual', body);
+
   const input = body.querySelector('#searchInput');
   const resultsEl = body.querySelector('#searchResults');
-  input.focus();
-
-  async function doSearch() {
+  let searchTimer = null;
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimer);
     const q = input.value.trim();
-    if (!q) return;
+    if (!q) { resultsEl.innerHTML = ''; return; }
+    searchTimer = setTimeout(() => doSearch(q), 450);
+  });
+
+  async function doSearch(q) {
     resultsEl.innerHTML = `<div class="center-col"><div class="spinner"></div></div>`;
     try {
       const results = await searchFoods(q);
       if (!results.length) {
-        resultsEl.innerHTML = `<p class="muted small center">Sin resultados. Prueba con otra palabra o añádelo manual.</p>`;
+        resultsEl.innerHTML = `<p class="muted small center">Sin resultados. Añádelo a mano abajo.</p>`;
         return;
       }
       resultsEl.innerHTML = '';
@@ -259,7 +440,7 @@ document.getElementById('btnAddSearch').addEventListener('click', () => {
       list.style.display = 'flex';
       list.style.flexDirection = 'column';
       list.style.gap = '8px';
-      results.forEach((product) => {
+      results.slice(0, 8).forEach((product) => {
         const item = document.createElement('div');
         item.className = 'product-pick';
         item.innerHTML = `
@@ -280,24 +461,7 @@ document.getElementById('btnAddSearch').addEventListener('click', () => {
       resultsEl.innerHTML = `<p class="muted small center">Error buscando: ${escapeHtml(e.message)}</p>`;
     }
   }
-  body.querySelector('#searchGoBtn').addEventListener('click', doSearch);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
-});
 
-// ----- Botón: Manual -----
-
-function openManualModal() {
-  const body = document.createElement('div');
-  body.innerHTML = `
-    <label class="field"><span>Nombre</span><input type="text" id="manName" placeholder="Ej: Ensalada de pollo" /></label>
-    <label class="field"><span>Gramos (opcional)</span><input type="number" id="manGrams" min="0" placeholder="Ej: 250" /></label>
-    <label class="field"><span>Calorías (kcal)</span><input type="number" id="manCal" min="0" /></label>
-    <label class="field"><span>Proteína (g)</span><input type="number" id="manProtein" min="0" /></label>
-    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="manCarbs" min="0" /></label>
-    <label class="field"><span>Grasas (g)</span><input type="number" id="manFat" min="0" /></label>
-    <button id="manSaveBtn" class="btn-primary btn-block">Añadir a mi diario</button>
-  `;
-  openModal('Añadir manualmente', body);
   body.querySelector('#manSaveBtn').addEventListener('click', () => {
     const name = body.querySelector('#manName').value.trim();
     if (!name) { showToast('Ponle un nombre al alimento', 'error'); return; }
@@ -312,24 +476,56 @@ function openManualModal() {
     });
   });
 }
-document.getElementById('btnAddManual').addEventListener('click', openManualModal);
 
-// ----- Botón: Foto con IA -----
+// ----- Recurrentes -----
 
-document.getElementById('btnAddPhoto').addEventListener('click', () => {
-  const settings = Storage.getSettings();
-  if (!settings.geminiApiKey) {
-    const body = document.createElement('div');
-    body.innerHTML = `
-      <p class="muted">Para analizar fotos con IA necesitas una clave gratuita de Google Gemini.</p>
-      <button id="goSettingsBtn" class="btn-primary btn-block">Ir a Ajustes</button>
-    `;
-    openModal('Falta configurar la IA', body);
-    body.querySelector('#goSettingsBtn').addEventListener('click', () => { closeModal(); switchPage('ajustes'); });
-    return;
-  }
-  document.getElementById('photoFileInput').click();
-});
+const EMOJI_PRESETS = ['☕', '🥛', '🍞', '🥗', '🍗', '🍳', '🍌', '🥤', '🍕', '🍫', '🍚', '🥪'];
+
+function openRecurrentsModal() {
+  const body = document.createElement('div');
+  const list = Storage.getRecurrents();
+  body.innerHTML = `<div class="recurrent-grid" id="recurrentGrid"></div>`;
+  openModal('Recurrentes', body);
+  const grid = body.querySelector('#recurrentGrid');
+  grid.innerHTML = list.map((r) => `
+    <button type="button" class="recurrent-chip" data-id="${r.id}">
+      <span class="emoji">${escapeHtml(r.emoji || '⭐')}</span>
+      <span class="r-name">${escapeHtml(r.name)}</span>
+      <span class="r-cals">${Math.round(r.calories)} kcal</span>
+    </button>
+  `).join('') + `
+    <button type="button" class="recurrent-chip add-new" id="createRecurrentBtn">
+      ${icon('plus', { size: 22 })}
+      <span class="r-name">Crear nueva</span>
+    </button>`;
+
+  grid.querySelectorAll('.recurrent-chip[data-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = list.find((x) => x.id === btn.dataset.id);
+      if (r) logRecurrent(r);
+    });
+  });
+  grid.querySelector('#createRecurrentBtn').addEventListener('click', () => {
+    state.pendingRecurrentCreation = true;
+    openPhotoCaptureModal();
+  });
+}
+
+function logRecurrent(r) {
+  addMealAndRefresh({
+    name: r.name,
+    source: 'recurrent',
+    emoji: r.emoji,
+    grams: r.grams || null,
+    calories: r.calories,
+    protein: r.protein,
+    carbs: r.carbs,
+    fat: r.fat,
+    recurrentId: r.id,
+  });
+}
+
+// ----- Foto con IA (normal o para crear recurrente) -----
 
 document.getElementById('photoFileInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -339,25 +535,41 @@ document.getElementById('photoFileInput').addEventListener('change', async (e) =
   const body = document.createElement('div');
   body.innerHTML = `
     <img src="${previewUrl}" class="photo-preview" alt="Foto de comida" />
-    <div class="center-col"><div class="spinner"></div><p class="muted small">Analizando con IA…</p></div>
+    <div class="skeleton-stack">
+      <div class="skeleton-line" style="width:60%"></div>
+      <div class="skeleton-line" style="width:90%"></div>
+      <div class="skeleton-line" style="width:40%"></div>
+    </div>
+    <p class="muted small center">Analizando con IA…</p>
   `;
   openModal('Foto de comida', body);
 
+  const creatingRecurrent = state.pendingRecurrentCreation;
   try {
     const settings = Storage.getSettings();
+    if (!settings.geminiApiKey) throw new Error('Falta tu clave de Gemini. Ve a Ajustes para pegarla.');
     const base64 = await fileToBase64(file);
     const result = await analyzeFoodPhoto({
       base64Image: base64, mimeType: file.type || 'image/jpeg',
       apiKey: settings.geminiApiKey, model: settings.geminiModel,
     });
-    renderPhotoResult(previewUrl, result);
+    renderPhotoResult(previewUrl, result, null, creatingRecurrent);
   } catch (err) {
-    showToast(err.message, 'error');
-    renderPhotoResult(previewUrl, null, err.message);
+    if (creatingRecurrent) {
+      // Aunque la IA falle (o no haya clave), sigue dejando crear la plantilla a mano.
+      showToast('No se pudo analizar con IA: ' + err.message + '. Rellena los valores a mano.', 'error');
+      renderPhotoResult(previewUrl, {
+        foodName: '', portionDescription: '', estimatedGrams: null,
+        calories: 0, protein: 0, carbs: 0, fat: 0, confidence: null,
+      }, null, true);
+    } else {
+      renderPhotoResult(previewUrl, null, err.message, false);
+    }
   }
+  state.pendingRecurrentCreation = false;
 });
 
-function renderPhotoResult(previewUrl, result, errorMsg) {
+function renderPhotoResult(previewUrl, result, errorMsg, creatingRecurrent) {
   const body = document.createElement('div');
   if (!result) {
     body.innerHTML = `
@@ -370,6 +582,14 @@ function renderPhotoResult(previewUrl, result, errorMsg) {
     return;
   }
   const confidenceLabel = { alta: 'Confianza alta', media: 'Confianza media', baja: 'Confianza baja — revisa los datos' }[result.confidence] || '';
+
+  const emojiPickerHtml = creatingRecurrent ? `
+    <label class="field"><span>Elige un icono</span></label>
+    <div class="emoji-picker" id="emojiPicker">
+      ${EMOJI_PRESETS.map((e, i) => `<button type="button" class="emoji-opt${i === 0 ? ' selected' : ''}" data-emoji="${e}">${e}</button>`).join('')}
+    </div>
+  ` : '';
+
   body.innerHTML = `
     <img src="${previewUrl}" class="photo-preview" alt="" />
     <div class="ai-result-card">
@@ -379,24 +599,47 @@ function renderPhotoResult(previewUrl, result, errorMsg) {
     </div>
     <p class="muted small">Puedes ajustar los valores si no te cuadran antes de guardar.</p>
     <label class="field"><span>Nombre</span><input type="text" id="aiName" value="${escapeHtml(result.foodName)}" /></label>
+    ${emojiPickerHtml}
     <label class="field"><span>Gramos estimados</span><input type="number" id="aiGrams" value="${result.estimatedGrams || ''}" /></label>
     <label class="field"><span>Calorías (kcal)</span><input type="number" id="aiCal" value="${Math.round(result.calories)}" /></label>
     <label class="field"><span>Proteína (g)</span><input type="number" id="aiProtein" value="${round1(result.protein)}" /></label>
     <label class="field"><span>Carbohidratos (g)</span><input type="number" id="aiCarbs" value="${round1(result.carbs)}" /></label>
     <label class="field"><span>Grasas (g)</span><input type="number" id="aiFat" value="${round1(result.fat)}" /></label>
-    <button id="aiSaveBtn" class="btn-primary btn-block">Añadir a mi diario</button>
+    <button id="aiSaveBtn" class="btn-primary btn-block">${creatingRecurrent ? 'Guardar plantilla y añadir a hoy' : 'Añadir a mi diario'}</button>
   `;
   openModal('Resultado de la IA', body);
+
+  let selectedEmoji = EMOJI_PRESETS[0];
+  if (creatingRecurrent) {
+    body.querySelectorAll('.emoji-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedEmoji = btn.dataset.emoji;
+        body.querySelectorAll('.emoji-opt').forEach((b) => b.classList.toggle('selected', b === btn));
+      });
+    });
+  }
+
   body.querySelector('#aiSaveBtn').addEventListener('click', () => {
-    addMealAndRefresh({
-      name: body.querySelector('#aiName').value.trim() || 'Comida',
-      source: 'photo',
+    const typedName = body.querySelector('#aiName').value.trim();
+    if (creatingRecurrent && !typedName) {
+      showToast('Ponle un nombre a la plantilla', 'error');
+      return;
+    }
+    const payload = {
+      name: typedName || 'Comida',
       grams: Number(body.querySelector('#aiGrams').value) || null,
       calories: Number(body.querySelector('#aiCal').value) || 0,
       protein: Number(body.querySelector('#aiProtein').value) || 0,
       carbs: Number(body.querySelector('#aiCarbs').value) || 0,
       fat: Number(body.querySelector('#aiFat').value) || 0,
-    });
+    };
+    if (creatingRecurrent) {
+      const template = Storage.addRecurrent({ ...payload, emoji: selectedEmoji });
+      logRecurrent(template);
+      showToast(`Plantilla «${template.name}» creada`, 'success');
+    } else {
+      addMealAndRefresh({ ...payload, source: 'photo' });
+    }
   });
 }
 
@@ -407,7 +650,7 @@ function renderAgua() {
   const profile = Storage.getProfile();
   const total = day.water.reduce((sum, w) => sum + (w.ml || 0), 0);
 
-  document.getElementById('waterConsumed').textContent = total;
+  animateNumber(document.getElementById('waterConsumed'), total);
   document.getElementById('waterGoal').textContent = profile.waterGoalMl;
   setRingProgress(document.getElementById('waterRing'), total / (profile.waterGoalMl || 1));
 
@@ -430,12 +673,12 @@ function renderAgua() {
     const li = document.createElement('li');
     li.className = 'entry-item';
     li.innerHTML = `
-      <div class="entry-icon">💧</div>
+      <div class="entry-thumb-icon src-barcode">${icon('water', { size: 19 })}</div>
       <div class="entry-main">
         <div class="entry-title">${w.ml} ml</div>
         <div class="entry-sub">${formatTime(w.time)}</div>
       </div>
-      <button class="entry-del" aria-label="Eliminar">🗑️</button>
+      <button class="entry-del" aria-label="Eliminar">${icon('trash', { size: 15 })}</button>
     `;
     li.querySelector('.entry-del').addEventListener('click', () => {
       Storage.removeWater(state.currentDate, w.id);
@@ -447,9 +690,15 @@ function renderAgua() {
 
 function addWaterAndRefresh(ml) {
   if (!ml || ml <= 0) return;
+  const isToday = state.currentDate === Storage.todayStr();
+  const before = Storage.getDay(state.currentDate).water.reduce((s, w) => s + (w.ml || 0), 0);
   Storage.addWater(state.currentDate, ml);
   renderAgua();
   showToast(`+${ml} ml de agua`, 'success');
+  if (isToday) {
+    const profile = Storage.getProfile();
+    maybeCelebrate(before, before + ml, profile.waterGoalMl, 'waterRing');
+  }
 }
 
 document.getElementById('waterCustomAddBtn').addEventListener('click', () => {
@@ -479,83 +728,39 @@ document.getElementById('waterEditPresetsBtn').addEventListener('click', () => {
   });
 });
 
-// ----------------------------- Página Calculadora -----------------------------
-
-let calcSex = 'female';
-
-function fillCalculatorFromProfile() {
-  const p = Storage.getProfile();
-  calcSex = p.sex || 'female';
-  document.querySelectorAll('#sexSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.value === calcSex));
-  if (p.age) document.getElementById('calcAge').value = p.age;
-  if (p.heightCm) document.getElementById('calcHeight').value = p.heightCm;
-  if (p.weightKg) document.getElementById('calcWeight').value = p.weightKg;
-  document.getElementById('calcActivity').value = p.activityLevel || 'moderate';
-  document.getElementById('calcGoal').value = p.goalType || 'maintain';
-  document.getElementById('calcIntensity').value = p.goalIntensity || 'moderate';
-  toggleIntensityField();
-}
-
-document.querySelectorAll('#sexSeg .seg-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    calcSex = btn.dataset.value;
-    document.querySelectorAll('#sexSeg .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
-  });
-});
-
-function toggleIntensityField() {
-  const goal = document.getElementById('calcGoal').value;
-  document.getElementById('intensityField').hidden = goal === 'maintain';
-}
-document.getElementById('calcGoal').addEventListener('change', toggleIntensityField);
-
-let lastCalcResult = null;
-let lastCalcInput = null;
-
-document.getElementById('calcSubmitBtn').addEventListener('click', () => {
-  const age = Number(document.getElementById('calcAge').value);
-  const heightCm = Number(document.getElementById('calcHeight').value);
-  const weightKg = Number(document.getElementById('calcWeight').value);
-  const activityLevel = document.getElementById('calcActivity').value;
-  const goalType = document.getElementById('calcGoal').value;
-  const goalIntensity = document.getElementById('calcIntensity').value;
-
-  if (!age || !heightCm || !weightKg) {
-    showToast('Rellena edad, altura y peso para calcular', 'error');
-    return;
-  }
-
-  lastCalcInput = { sex: calcSex, age, heightCm, weightKg, activityLevel, goalType, goalIntensity };
-  lastCalcResult = runCalculator(lastCalcInput);
-
-  document.getElementById('resBmr').textContent = `${lastCalcResult.bmr} kcal`;
-  document.getElementById('resTdee').textContent = `${lastCalcResult.tdee} kcal`;
-  document.getElementById('resGoal').textContent = `${lastCalcResult.goalCalories} kcal`;
-  document.getElementById('resProtein').textContent = `${lastCalcResult.macros.protein} g`;
-  document.getElementById('resCarbs').textContent = `${lastCalcResult.macros.carbs} g`;
-  document.getElementById('resFat').textContent = `${lastCalcResult.macros.fat} g`;
-  document.getElementById('resWater').textContent = `${lastCalcResult.waterMl} ml`;
-  document.getElementById('calcResult').hidden = false;
-  document.getElementById('calcResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-});
-
-document.getElementById('calcSaveBtn').addEventListener('click', () => {
-  if (!lastCalcResult || !lastCalcInput) return;
-  Storage.saveProfile({
-    ...lastCalcInput,
-    calorieGoal: lastCalcResult.goalCalories,
-    macroGoals: lastCalcResult.macros,
-    waterGoalMl: lastCalcResult.waterMl,
-  });
-  showToast('Objetivo guardado. ¡Ya se aplica en Hoy y Agua!', 'success');
-});
-
 // ----------------------------- Página Ajustes -----------------------------
 
 function fillSettings() {
   const s = Storage.getSettings();
   document.getElementById('geminiKeyInput').value = s.geminiApiKey || '';
   document.getElementById('geminiModelInput').value = s.geminiModel || 'gemini-2.5-flash';
+  renderRecurrentsSettings();
+}
+
+function renderRecurrentsSettings() {
+  const list = Storage.getRecurrents();
+  const ul = document.getElementById('recurrentsSettingsList');
+  const empty = document.getElementById('recurrentsEmpty');
+  empty.hidden = list.length > 0;
+  ul.innerHTML = '';
+  list.forEach((r) => {
+    const li = document.createElement('li');
+    li.className = 'entry-item';
+    li.innerHTML = `
+      <div class="entry-thumb-icon src-recurrent">${escapeHtml(r.emoji || '⭐')}</div>
+      <div class="entry-main">
+        <div class="entry-title">${escapeHtml(r.name)}</div>
+        <div class="entry-sub">${Math.round(r.calories)} kcal</div>
+      </div>
+      <button class="entry-del" aria-label="Eliminar">${icon('trash', { size: 15 })}</button>
+    `;
+    li.querySelector('.entry-del').addEventListener('click', () => {
+      Storage.removeRecurrent(r.id);
+      renderRecurrentsSettings();
+      showToast('Plantilla eliminada', 'success');
+    });
+    ul.appendChild(li);
+  });
 }
 
 document.getElementById('saveGeminiBtn').addEventListener('click', () => {
@@ -583,7 +788,9 @@ document.getElementById('testGeminiBtn').addEventListener('click', async (e) => 
   }
 });
 
-document.getElementById('goToCalcBtn').addEventListener('click', () => switchPage('calc'));
+document.getElementById('editProfileBtn').addEventListener('click', () => {
+  startOnboarding({ edit: true, onFinish: () => { renderHoy(); renderAgua(); } });
+});
 
 document.getElementById('exportBtn').addEventListener('click', () => {
   const data = Storage.exportAll();
@@ -609,23 +816,34 @@ document.getElementById('importInput').addEventListener('change', async (e) => {
     Storage.importAll(data);
     showToast('Copia de seguridad importada', 'success');
     renderHoy();
+    renderRecurrentsSettings();
   } catch (err) {
     showToast('No se pudo importar el archivo: ' + err.message, 'error');
   }
 });
 
 document.getElementById('clearAllBtn').addEventListener('click', () => {
-  if (!confirm('¿Seguro que quieres borrar todos tus datos (comidas, agua y perfil)? Esta acción no se puede deshacer.')) return;
+  if (!confirm('¿Seguro que quieres borrar todos tus datos (comidas, agua, perfil y recurrentes)? Esta acción no se puede deshacer.')) return;
   Storage.clearAll();
   state.currentDate = Storage.todayStr();
+  state.weekAnchor = state.currentDate;
   showToast('Datos borrados', 'success');
   renderHoy();
+  renderRecurrentsSettings();
+  const profile = Storage.getProfile();
+  if (!profile.onboarded) startOnboarding({ onFinish: () => { renderHoy(); renderAgua(); } });
 });
 
 // ----------------------------- Arranque -----------------------------
 
 initModal();
+wireStaticIcons();
 renderHoy();
+
+const bootProfile = Storage.getProfile();
+if (!bootProfile.onboarded) {
+  startOnboarding({ onFinish: () => { renderHoy(); renderAgua(); } });
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
