@@ -29,25 +29,9 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg: #09090b;
-    --surface: #18181b;
-    --text: #f4f4f5;
-    --text-muted: #8f8f96;
-    --border: #28282c;
-    --ink: #f2f2f3;
-    --ink-contrast: #0a0a0a;
-    --tint: #232327;
-    --protein-tint: #3a1818;
-    --carbs-tint: #3a2a10;
-    --fat-tint: #132337;
-    --water-tint: #0d2733;
-    --danger-tint: #3a1414;
-    --shadow: 0 1px 3px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.35);
-    --shadow-lg: 0 10px 30px rgba(0,0,0,.5);
-  }
-}
+/* La app siempre usa el tema claro (como las capturas de referencia), pase lo
+   que pase el modo del sistema: así evitamos un segundo tema a medio pulir. */
+html{ color-scheme: light only; }
 
 *{ box-sizing: border-box; }
 html,body{ margin:0; padding:0; }
