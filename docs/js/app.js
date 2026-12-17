@@ -586,6 +586,10 @@ document.getElementById('photoFileInput').addEventListener('change', async (e) =
   e.target.value = '';
   if (!file) return;
   const previewUrl = URL.createObjectURL(file);
+  await runPhotoAnalysis(file, previewUrl, state.pendingRecurrentCreation);
+});
+
+async function runPhotoAnalysis(file, previewUrl, creatingRecurrent) {
   const body = document.createElement('div');
   body.innerHTML = `
     <img src="${previewUrl}" class="photo-preview" alt="Foto de comida" />
@@ -598,7 +602,6 @@ document.getElementById('photoFileInput').addEventListener('change', async (e) =
   `;
   openModal('Foto de comida', body);
 
-  const creatingRecurrent = state.pendingRecurrentCreation;
   try {
     const settings = Storage.getSettings();
     if (!settings.geminiApiKey) throw new Error('Falta tu clave de Gemini. Ve a Ajustes para pegarla.');
@@ -607,7 +610,7 @@ document.getElementById('photoFileInput').addEventListener('change', async (e) =
       base64Image: base64, mimeType: file.type || 'image/jpeg',
       apiKey: settings.geminiApiKey, model: settings.geminiModel,
     });
-    renderPhotoResult(previewUrl, result, null, creatingRecurrent);
+    renderPhotoResult(previewUrl, result, null, creatingRecurrent, file);
   } catch (err) {
     if (creatingRecurrent) {
       // Aunque la IA falle (o no haya clave), sigue dejando crear la plantilla a mano.
@@ -615,24 +618,26 @@ document.getElementById('photoFileInput').addEventListener('change', async (e) =
       renderPhotoResult(previewUrl, {
         foodName: '', portionDescription: '', estimatedGrams: null,
         calories: 0, protein: 0, carbs: 0, fat: 0, confidence: null,
-      }, null, true);
+      }, null, true, file);
     } else {
-      renderPhotoResult(previewUrl, null, err.message, false);
+      renderPhotoResult(previewUrl, null, err.message, false, file);
     }
   }
   state.pendingRecurrentCreation = false;
-});
+}
 
-function renderPhotoResult(previewUrl, result, errorMsg, creatingRecurrent) {
+function renderPhotoResult(previewUrl, result, errorMsg, creatingRecurrent, file) {
   const body = document.createElement('div');
   if (!result) {
     body.innerHTML = `
       <img src="${previewUrl}" class="photo-preview" alt="" />
       <p class="muted">No se pudo analizar la foto automáticamente${errorMsg ? ': ' + escapeHtml(errorMsg) : ''}.</p>
-      <button id="fallbackManualBtn" class="btn-primary btn-block">Añadir manualmente</button>
+      <button id="retryAiBtn" class="btn-primary btn-block">Reintentar</button>
+      <button id="fallbackManualBtn" class="btn-secondary btn-block" style="margin-top:8px;">Añadir manualmente</button>
     `;
     openModal('Foto de comida', body);
-    body.querySelector('#fallbackManualBtn').addEventListener('click', () => openManualModal());
+    body.querySelector('#retryAiBtn').addEventListener('click', () => runPhotoAnalysis(file, previewUrl, creatingRecurrent));
+    body.querySelector('#fallbackManualBtn').addEventListener('click', () => (creatingRecurrent ? openRecurrentManualForm() : openManualModal()));
     return;
   }
   const confidenceLabel = { alta: 'Confianza alta', media: 'Confianza media', baja: 'Confianza baja — revisa los datos' }[result.confidence] || '';

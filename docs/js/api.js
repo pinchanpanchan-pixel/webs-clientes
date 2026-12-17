@@ -92,28 +92,44 @@ function extractJson(text) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+const RETRYABLE_STATUSES = [500, 503, 504];
+const MAX_ATTEMPTS = 3;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function callGemini(apiKey, model, parts) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2 } }),
-  });
-  if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json())?.error?.message || ''; } catch (e) { /* sin detalle */ }
-    if (res.status === 400 || res.status === 403) {
-      throw new Error('Tu clave de Gemini no es válida o no tiene permiso. Revísala en Ajustes.' + (detail ? ` (${detail})` : ''));
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2 } }),
+    });
+    if (!res.ok) {
+      // Google suele devolver 503/500 cuando el modelo gratuito está saturado:
+      // suele resolverse solo en unos segundos, así que reintentamos antes de rendirnos.
+      if (RETRYABLE_STATUSES.includes(res.status) && attempt < MAX_ATTEMPTS) {
+        await sleep(attempt * 900);
+        continue;
+      }
+      let detail = '';
+      try { detail = (await res.json())?.error?.message || ''; } catch (e) { /* sin detalle */ }
+      if (res.status === 400 || res.status === 403) {
+        throw new Error('Tu clave de Gemini no es válida o no tiene permiso. Revísala en Ajustes.' + (detail ? ` (${detail})` : ''));
+      }
+      if (res.status === 429) {
+        throw new Error('Has superado el límite gratuito de Gemini por ahora. Espera un poco y vuelve a intentarlo.');
+      }
+      if (RETRYABLE_STATUSES.includes(res.status)) {
+        throw new Error('Gemini está saturado ahora mismo (mucha demanda). Prueba otra vez en unos segundos.');
+      }
+      throw new Error(`Gemini devolvió un error (${res.status}).${detail ? ' ' + detail : ''}`);
     }
-    if (res.status === 429) {
-      throw new Error('Has superado el límite gratuito de Gemini por ahora. Espera un poco y vuelve a intentarlo.');
-    }
-    throw new Error(`Gemini devolvió un error (${res.status}).${detail ? ' ' + detail : ''}`);
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+    if (!text) throw new Error('La IA no devolvió ningún resultado. Prueba con otra foto o clave.');
+    return text;
   }
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
-  if (!text) throw new Error('La IA no devolvió ningún resultado. Prueba con otra foto o clave.');
-  return text;
 }
 
 export async function analyzeFoodPhoto({ base64Image, mimeType, apiKey, model }) {
