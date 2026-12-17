@@ -150,8 +150,8 @@ function renderStep(stepId) {
     wrap.innerHTML = `
       <h1>Tus datos</h1>
       <p class="muted">Con esto calculamos tu metabolismo basal (fórmula de Mifflin-St Jeor).</p>
-      <label class="field"><span>Edad (años)</span><input type="number" inputmode="decimal" id="onbAge" min="10" max="100" value="${data.age}" /></label>
-      <label class="field"><span>Altura (cm)</span><input type="number" inputmode="decimal" id="onbHeight" min="100" max="250" value="${data.heightCm}" /></label>
+      <label class="field"><span>Edad (años)</span><input type="number" inputmode="numeric" id="onbAge" min="10" max="100" value="${data.age}" /></label>
+      <label class="field"><span>Altura (cm)</span><input type="number" inputmode="numeric" id="onbHeight" min="100" max="250" value="${data.heightCm}" /></label>
       <label class="field"><span>Peso (kg)</span><input type="number" inputmode="decimal" id="onbWeight" min="30" max="300" step="0.1" value="${data.weightKg}" /></label>
     `;
     setTimeout(() => {
