@@ -505,9 +505,63 @@ function openRecurrentsModal() {
       if (r) logRecurrent(r);
     });
   });
-  grid.querySelector('#createRecurrentBtn').addEventListener('click', () => {
+  grid.querySelector('#createRecurrentBtn').addEventListener('click', openRecurrentCreateChooser);
+}
+
+function openRecurrentCreateChooser() {
+  const body = document.createElement('div');
+  body.className = 'add-choice-grid two-col';
+  body.innerHTML = `
+    <button type="button" class="add-choice c-photo" id="rcPhoto"><span class="icon-circle">${icon('camera', { size: 22 })}</span>Foto o código</button>
+    <button type="button" class="add-choice c-manual" id="rcManual"><span class="icon-circle">${icon('pencil', { size: 22 })}</span>Manual</button>
+  `;
+  openModal('Crear recurrente', body);
+  body.querySelector('#rcPhoto').addEventListener('click', () => {
     state.pendingRecurrentCreation = true;
     openPhotoCaptureModal();
+  });
+  body.querySelector('#rcManual').addEventListener('click', openRecurrentManualForm);
+}
+
+function openRecurrentManualForm() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <label class="field"><span>Nombre</span><input type="text" id="rmName" placeholder="Ej: Colacao" /></label>
+    <label class="field"><span>Elige un icono</span></label>
+    <div class="emoji-picker" id="emojiPicker">
+      ${EMOJI_PRESETS.map((e, i) => `<button type="button" class="emoji-opt${i === 0 ? ' selected' : ''}" data-emoji="${e}">${e}</button>`).join('')}
+    </div>
+    <label class="field"><span>Gramos / ml (opcional)</span><input type="number" id="rmGrams" min="0" /></label>
+    <label class="field"><span>Calorías (kcal)</span><input type="number" id="rmCal" min="0" /></label>
+    <label class="field"><span>Proteína (g)</span><input type="number" id="rmProtein" min="0" /></label>
+    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="rmCarbs" min="0" /></label>
+    <label class="field"><span>Grasas (g)</span><input type="number" id="rmFat" min="0" /></label>
+    <button id="rmSaveBtn" class="btn-primary btn-block">Guardar plantilla y añadir a hoy</button>
+  `;
+  openModal('Crear recurrente', body);
+
+  let selectedEmoji = EMOJI_PRESETS[0];
+  body.querySelectorAll('.emoji-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedEmoji = btn.dataset.emoji;
+      body.querySelectorAll('.emoji-opt').forEach((b) => b.classList.toggle('selected', b === btn));
+    });
+  });
+
+  body.querySelector('#rmSaveBtn').addEventListener('click', () => {
+    const name = body.querySelector('#rmName').value.trim();
+    if (!name) { showToast('Ponle un nombre a la plantilla', 'error'); return; }
+    const template = Storage.addRecurrent({
+      name,
+      emoji: selectedEmoji,
+      grams: Number(body.querySelector('#rmGrams').value) || null,
+      calories: Number(body.querySelector('#rmCal').value) || 0,
+      protein: Number(body.querySelector('#rmProtein').value) || 0,
+      carbs: Number(body.querySelector('#rmCarbs').value) || 0,
+      fat: Number(body.querySelector('#rmFat').value) || 0,
+    });
+    logRecurrent(template);
+    showToast(`Plantilla «${template.name}» creada`, 'success');
   });
 }
 
