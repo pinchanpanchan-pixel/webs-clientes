@@ -351,7 +351,7 @@ function buildProductConfirmBody(product) {
     </div>
     <label class="field">
       <span>Cantidad (gramos)</span>
-      <input type="number" id="pcGrams" min="1" value="${defaultGrams}" />
+      <input type="number" inputmode="decimal" id="pcGrams" min="1" value="${defaultGrams}" />
     </label>
     <div class="result-grid" id="pcPreview"></div>
     <button id="pcSaveBtn" class="btn-primary btn-block">Añadir a mi diario</button>
@@ -408,11 +408,11 @@ function openManualModal() {
     <div style="height:1px;background:var(--border);margin:2px 0"></div>
     <p class="muted small" style="margin:0">O añade los valores a mano:</p>
     <label class="field"><span>Nombre</span><input type="text" id="manName" placeholder="Ej: Ensalada de pollo" /></label>
-    <label class="field"><span>Gramos (opcional)</span><input type="number" id="manGrams" min="0" placeholder="Ej: 250" /></label>
-    <label class="field"><span>Calorías (kcal)</span><input type="number" id="manCal" min="0" /></label>
-    <label class="field"><span>Proteína (g)</span><input type="number" id="manProtein" min="0" /></label>
-    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="manCarbs" min="0" /></label>
-    <label class="field"><span>Grasas (g)</span><input type="number" id="manFat" min="0" /></label>
+    <label class="field"><span>Gramos (opcional)</span><input type="number" inputmode="decimal" id="manGrams" min="0" placeholder="Ej: 250" /></label>
+    <label class="field"><span>Calorías (kcal)</span><input type="number" inputmode="decimal" id="manCal" min="0" /></label>
+    <label class="field"><span>Proteína (g)</span><input type="number" inputmode="decimal" id="manProtein" min="0" /></label>
+    <label class="field"><span>Carbohidratos (g)</span><input type="number" inputmode="decimal" id="manCarbs" min="0" /></label>
+    <label class="field"><span>Grasas (g)</span><input type="number" inputmode="decimal" id="manFat" min="0" /></label>
     <button id="manSaveBtn" class="btn-primary btn-block">Añadir a mi diario</button>
   `;
   openModal('Manual', body);
@@ -531,11 +531,11 @@ function openRecurrentManualForm() {
     <div class="emoji-picker" id="emojiPicker">
       ${EMOJI_PRESETS.map((e, i) => `<button type="button" class="emoji-opt${i === 0 ? ' selected' : ''}" data-emoji="${e}">${e}</button>`).join('')}
     </div>
-    <label class="field"><span>Gramos / ml (opcional)</span><input type="number" id="rmGrams" min="0" /></label>
-    <label class="field"><span>Calorías (kcal)</span><input type="number" id="rmCal" min="0" /></label>
-    <label class="field"><span>Proteína (g)</span><input type="number" id="rmProtein" min="0" /></label>
-    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="rmCarbs" min="0" /></label>
-    <label class="field"><span>Grasas (g)</span><input type="number" id="rmFat" min="0" /></label>
+    <label class="field"><span>Gramos / ml (opcional)</span><input type="number" inputmode="decimal" id="rmGrams" min="0" /></label>
+    <label class="field"><span>Calorías (kcal)</span><input type="number" inputmode="decimal" id="rmCal" min="0" /></label>
+    <label class="field"><span>Proteína (g)</span><input type="number" inputmode="decimal" id="rmProtein" min="0" /></label>
+    <label class="field"><span>Carbohidratos (g)</span><input type="number" inputmode="decimal" id="rmCarbs" min="0" /></label>
+    <label class="field"><span>Grasas (g)</span><input type="number" inputmode="decimal" id="rmFat" min="0" /></label>
     <button id="rmSaveBtn" class="btn-primary btn-block">Guardar plantilla y añadir a hoy</button>
   `;
   openModal('Crear recurrente', body);
@@ -654,11 +654,11 @@ function renderPhotoResult(previewUrl, result, errorMsg, creatingRecurrent) {
     <p class="muted small">Puedes ajustar los valores si no te cuadran antes de guardar.</p>
     <label class="field"><span>Nombre</span><input type="text" id="aiName" value="${escapeHtml(result.foodName)}" /></label>
     ${emojiPickerHtml}
-    <label class="field"><span>Gramos estimados</span><input type="number" id="aiGrams" value="${result.estimatedGrams || ''}" /></label>
-    <label class="field"><span>Calorías (kcal)</span><input type="number" id="aiCal" value="${Math.round(result.calories)}" /></label>
-    <label class="field"><span>Proteína (g)</span><input type="number" id="aiProtein" value="${round1(result.protein)}" /></label>
-    <label class="field"><span>Carbohidratos (g)</span><input type="number" id="aiCarbs" value="${round1(result.carbs)}" /></label>
-    <label class="field"><span>Grasas (g)</span><input type="number" id="aiFat" value="${round1(result.fat)}" /></label>
+    <label class="field"><span>Gramos estimados</span><input type="number" inputmode="decimal" id="aiGrams" value="${result.estimatedGrams || ''}" /></label>
+    <label class="field"><span>Calorías (kcal)</span><input type="number" inputmode="decimal" id="aiCal" value="${Math.round(result.calories)}" /></label>
+    <label class="field"><span>Proteína (g)</span><input type="number" inputmode="decimal" id="aiProtein" value="${round1(result.protein)}" /></label>
+    <label class="field"><span>Carbohidratos (g)</span><input type="number" inputmode="decimal" id="aiCarbs" value="${round1(result.carbs)}" /></label>
+    <label class="field"><span>Grasas (g)</span><input type="number" inputmode="decimal" id="aiFat" value="${round1(result.fat)}" /></label>
     <button id="aiSaveBtn" class="btn-primary btn-block">${creatingRecurrent ? 'Guardar plantilla y añadir a hoy' : 'Añadir a mi diario'}</button>
   `;
   openModal('Resultado de la IA', body);
